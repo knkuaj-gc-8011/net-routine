@@ -1,13 +1,14 @@
 // ネットルーティン iPhone アプリ（Expo Go で動く版）
 // サイトをアプリの中で表示し、画面下にナビを重ねる。自動巡回・YouTube の新着チェックも行う。
 import { useEffect, useRef, useState } from 'react';
-import { Appearance, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Appearance, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import C from './src/core';
 import { loadAll, save } from './src/storage';
 import { checkFeeds } from './src/feeds';
 import WebFrame from './src/WebFrame';
+import { youtubeAppUrls, YT_TIME_JS } from './src/youtube';
 import Editor from './src/Editor';
 import { colors } from './src/theme';
 
@@ -68,6 +69,8 @@ function Main() {
   const [loaded, setLoaded] = useState(false);
   const [page, setPage] = useState(null); // { url, key } 表示中のサイト
   const [curPage, setCurPage] = useState(null); // アプリ内ブラウザで今見ているページ { url, title }
+  const frameRef = useRef(null); // アプリ内ブラウザ（再生位置の取得に使う）
+  const ytWait = useRef(null); // 再生位置の返事待ち { url, timer }
   const [mode, setMode] = useState('routine'); // routine | list | edit
   const [collapsed, setCollapsed] = useState(false);
   const [toast, setToast] = useState(null);
@@ -85,6 +88,24 @@ function Main() {
   function openUrl(url) {
     setPage({ url, key: Date.now() + Math.random() });
     setCurPage({ url, title: '' });
+  }
+
+  // 見ている YouTube 動画を YouTube アプリで開く。再生位置を聞いてから開き、返事がなければ位置なしで開く
+  function openInYouTubeApp() {
+    const url = curPage && curPage.url;
+    if (!youtubeAppUrls(url) || ytWait.current) return;
+    const finish = (seconds) => {
+      if (!ytWait.current) return;
+      clearTimeout(ytWait.current.timer);
+      ytWait.current = null;
+      const u = youtubeAppUrls(url, seconds);
+      Linking.openURL(u.app).catch(() => Linking.openURL(u.web).catch(() => showToast('YouTube アプリを開けませんでした')));
+    };
+    ytWait.current = { finish, timer: setTimeout(() => finish(0), 600) };
+    if (frameRef.current && frameRef.current.injectJavaScript) frameRef.current.injectJavaScript(YT_TIME_JS);
+  }
+  function onFrameData(msg) {
+    if (msg && msg.type === 'ytTime' && ytWait.current) ytWait.current.finish(Number(msg.t) || 0);
   }
 
   const toastTimer = useRef(null);
@@ -210,7 +231,7 @@ function Main() {
       <View style={{ height: insets.top, backgroundColor: colors.navBg }} />
       <View style={st.content}>
         {page ? (
-          <WebFrame key={page.key} url={page.url} forceDark={store.forceDark} onPage={setCurPage} onOpenWindow={(u) => u && openUrl(u)} />
+          <WebFrame key={page.key} url={page.url} forceDark={store.forceDark} onPage={setCurPage} onOpenWindow={(u) => u && openUrl(u)} frameRef={frameRef} onData={onFrameData} />
         ) : (
           <View style={st.start}>
             <Text style={st.startTitle}>{text.title}</Text>
@@ -226,6 +247,13 @@ function Main() {
             )}
           </View>
         )}
+
+        {/* YouTube の動画ページでは、右上の「アプリを開く」（App Store が開いてしまう）の上に重ねて出す */}
+        {page && mode === 'routine' && youtubeAppUrls(curPage && curPage.url) ? (
+          <Pressable onPress={openInYouTubeApp} style={st.ytBtn} accessibilityLabel="YouTube アプリで開く" hitSlop={4}>
+            <Text style={st.ytBtnText}>▶ アプリで見る</Text>
+          </Pressable>
+        ) : null}
 
         {mode === 'list' ? (
           <View style={st.sheet}>
@@ -356,6 +384,8 @@ const st = StyleSheet.create({
   badge: { fontSize: 11, color: colors.muted, borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 3, overflow: 'hidden' },
   toastWrap: { position: 'absolute', left: 16, right: 16, bottom: 12, alignItems: 'center' },
   toast: { backgroundColor: colors.toastBg, color: colors.toastFg, fontSize: 14, fontWeight: '600', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, overflow: 'hidden', textAlign: 'center' },
+  ytBtn: { position: 'absolute', top: 6, right: 8, height: 36, minWidth: 128, paddingHorizontal: 12, borderRadius: 18, backgroundColor: '#e62117', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+  ytBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   pill: { position: 'absolute', right: 12, flexDirection: 'row', gap: 4, padding: 4, backgroundColor: colors.navBg, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
   pillBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   pillText: { fontSize: 14, color: colors.fg },

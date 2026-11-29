@@ -40,11 +40,11 @@ const FORCE_DARK_JS = `
 })();
 true;`;
 
-export default function WebFrame({ url, onPage, onOpenWindow, forceDark }) {
+export default function WebFrame({ url, onPage, onOpenWindow, forceDark, frameRef, onData }) {
   const ref = useRef(null);
   return (
     <WebView
-      ref={ref}
+      ref={(r) => { ref.current = r; if (frameRef) frameRef.current = r; }}
       source={{ uri: url }}
       style={{ flex: 1, backgroundColor: colors.bg }}
       applicationNameForUserAgent={UA_SUFFIX}
@@ -54,8 +54,11 @@ export default function WebFrame({ url, onPage, onOpenWindow, forceDark }) {
       pullToRefreshEnabled
       sharedCookiesEnabled
       injectedJavaScript={forceDark ? FORCE_DARK_JS : undefined}
-      // iOS では onMessage がないと injectedJavaScript が動かないことがあるため、空の受け口を置く
-      onMessage={() => {}}
+      // ページからの返事（YouTube の再生位置など）。iOS では onMessage がないと injectedJavaScript が動かないことがあるため、常に置く
+      onMessage={(e) => {
+        if (!onData) return;
+        try { onData(JSON.parse(e.nativeEvent.data)); } catch (err) { /* 関係のないメッセージは無視 */ }
+      }}
       // 念のため、読み込み完了時にも組み込む（二重に動いても1回分だけ効く）
       onLoadEnd={() => { if (forceDark && ref.current) ref.current.injectJavaScript(FORCE_DARK_JS); }}
       // 新しいウィンドウで開くリンクは、同じ画面で開く
