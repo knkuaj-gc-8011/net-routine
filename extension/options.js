@@ -27,6 +27,13 @@ const editor = RoutineEditor.mount(document.getElementById('editor'), {
   feedInfo,
 });
 
+// 巡回タブの色反転のオン・オフ（既定はオン）
+const darkBox = document.getElementById('forceDark');
+if (darkBox) {
+  chrome.storage.local.get('forceDark').then((r) => { darkBox.checked = r.forceDark !== false; });
+  darkBox.addEventListener('change', () => chrome.storage.local.set({ forceDark: darkBox.checked }));
+}
+
 // 別の画面で変更されたときも表示を合わせる（入力中は邪魔しない）
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !(changes.routineData || changes.feedStatus || changes.siteLastViewed)) return;

@@ -16,6 +16,8 @@
   const TOAST_MS = 3500;
   let autoOn = false; // ナビの「自動巡回ON」（保存して全ページ共通）
   let autoTimer = null; // { siteId, left（残り秒）, handle }
+  let darkOn = true; // 設定「ダークモード非対応のサイトも暗く表示する」（既定はオン）
+  let darkSheet = null; // 色反転用のスタイル（巡回タブで、背景が明るいページだけに当てる）
 
   async function send(msg) {
     try {
@@ -130,7 +132,45 @@
     ]);
   }
 
+  // ---- ダークモード非対応のサイトを色の反転で暗くする（iPhone アプリ版と同じ方法） ----
+  // 画像・動画は「ページ全体の反転」と「画像だけの反転」で二重に反転して元の色に戻す。
+  // 入れ物と中の画像の両方を反転すると三重になるため、背景画像を持つ入れ物の中の画像は反転しない
+  const DARK_CSS = 'html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}' +
+    'img,video,canvas,iframe,embed,object,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}' +
+    '[style*="background-image"] img,[style*="background-image"] video,[style*="background-image"] canvas,' +
+    '[style*="background-image"] [style*="background-image"]{filter:none!important}';
+
+  function luminance(c) {
+    const m = String(c || '').match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
+    if (!m || (m[4] !== undefined && +m[4] < 0.1)) return null; // 透明
+    return (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) / 255;
+  }
+  // ページの背景が明るいか（反転の有無に関係なく、サイト本来の色で判定する）
+  function pageIsLight() {
+    if (!document.body) return false;
+    let l = luminance(getComputedStyle(document.body).backgroundColor);
+    if (l === null) l = luminance(getComputedStyle(document.documentElement).backgroundColor);
+    if (l === null) l = 1; // 背景の指定がなければ白
+    return l > 0.6;
+  }
+  function setDark(on) {
+    if (on && !darkSheet) {
+      darkSheet = new CSSStyleSheet();
+      darkSheet.replaceSync(DARK_CSS);
+    }
+    // サイトの CSP に止められないよう、<style> ではなく構築済みスタイルシートで当てる
+    const sheets = [...document.adoptedStyleSheets];
+    const has = darkSheet && sheets.includes(darkSheet);
+    if (on && !has) document.adoptedStyleSheets = [...sheets, darkSheet];
+    if (!on && has) document.adoptedStyleSheets = sheets.filter((s) => s !== darkSheet);
+    if (host) host.classList.toggle('nr-dark', !!on); // ナビは反転を打ち消して元の色で出す
+  }
+  function checkDark() {
+    setDark(!!(darkOn && view && view.isRoutineTab && pageIsLight()));
+  }
+
   function destroy() {
+    setDark(false);
     stopAuto();
     if (host) host.remove();
     host = null;
@@ -146,19 +186,29 @@
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
     shadow.adoptedStyleSheets = [sheet];
+    if (darkSheet && document.adoptedStyleSheets.includes(darkSheet)) host.classList.add('nr-dark');
     document.documentElement.appendChild(host);
   }
 
+  let darkChecksScheduled = false;
   function applyView(v) {
     if (!v || !v.isRoutineTab) return destroy();
     view = v;
     syncAuto();
     render();
+    checkDark();
+    // 読み込み後に背景色を決めるサイトもあるため、少し後にも確かめる
+    if (!darkChecksScheduled) {
+      darkChecksScheduled = true;
+      setTimeout(checkDark, 1000);
+      setTimeout(checkDark, 3000);
+    }
   }
 
   async function refresh() {
-    const r = await chrome.storage.local.get(['navCollapsed', 'navListOpen', 'navToast', 'autoTour']).catch(() => ({}));
+    const r = await chrome.storage.local.get(['navCollapsed', 'navListOpen', 'navToast', 'autoTour', 'forceDark']).catch(() => ({}));
     collapsed = !!r.navCollapsed;
+    darkOn = r.forceDark !== false;
     autoOn = !!r.autoTour;
     listOpen = !!r.navListOpen;
     // 最初に戻ったときの案内（ページ移動の直後に出せるよう、少しの間だけ有効）
@@ -321,6 +371,8 @@
 
   const CSS = `
     :host { all: initial; }
+    /* ページを色反転しているときは、ナビ自身をもう一度反転して元の色に戻す */
+    :host(.nr-dark) > .wrap, :host(.nr-dark) > .pill, :host(.nr-dark) > .toast { filter: invert(1) hue-rotate(180deg); }
     * { box-sizing: border-box; }
     .wrap, .pill {
       --bg: rgba(255,255,255,.97); --fg: #1d232b; --muted: #66707c; --border: #d6d9de;
@@ -429,7 +481,7 @@
   `;
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes.routineState || changes.routineData || changes.navCollapsed || changes.navToast || changes.feedStatus || changes.autoTour)) refresh();
+    if (area === 'local' && (changes.routineState || changes.routineData || changes.navCollapsed || changes.navToast || changes.feedStatus || changes.autoTour || changes.forceDark)) refresh();
   });
 
   refresh();
