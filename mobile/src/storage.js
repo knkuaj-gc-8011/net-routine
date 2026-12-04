@@ -9,6 +9,7 @@ export const KEYS = {
   autoOn: 'nr.autoOn', // ナビの「自動巡回ON」
   lastOpened: 'nr.lastOpened', // { siteId, url } 最後に開いたもの（起動時に開き直す）
   forceDark: 'nr.forceDark', // ダークモード非対応のサイトも色の反転で暗くする（既定はオン）
+  ytSpeed: 'nr.ytSpeed', // アプリ内で見る YouTube 動画の再生速度（既定は 1.25）
 };
 
 export async function loadAll() {

@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import * as Clipboard from 'expo-clipboard';
 import C from './core';
 import { colors } from './theme';
+import { SPEEDS } from './youtube';
 
 function Btn({ label, onPress, kind, disabled, small }) {
   return (
@@ -53,7 +54,7 @@ function Field({ value, onCommit, style, ...rest }) {
   );
 }
 
-export default function Editor({ data, feedStatus, lastViewed, currentPage, forceDark, onForceDark, onSave, onClose }) {
+export default function Editor({ data, feedStatus, lastViewed, currentPage, forceDark, onForceDark, ytSpeed, onYtSpeed, onSave, onClose }) {
   const [message, setMessage] = useState(null); // { text, error }
   const [drafts, setDrafts] = useState({}); // 追加欄の書きかけ { catId: { name, url } }
 
@@ -116,6 +117,17 @@ export default function Editor({ data, feedStatus, lastViewed, currentPage, forc
         <View style={s.pageBox}>
           <Check checked={forceDark} label="ダークモード非対応のサイトも暗く表示する（色を反転）" onChange={onForceDark} />
           <Text style={[s.muted, s.small]}>ダークモード対応のサイトは、この設定に関係なく暗く表示されます。変更は次に開いたページから反映されます。</Text>
+        </View>
+        <View style={s.pageBox}>
+          <Text style={s.btnText}>YouTube の再生速度（アプリ内で見るとき）</Text>
+          <View style={[s.row, { marginTop: 4 }]}>
+            {SPEEDS.map((sp) => (
+              <Pressable key={sp} onPress={() => onYtSpeed(sp)} style={[s.btn, s.speedBtn, sp === ytSpeed && s.speedOn]} accessibilityLabel={'速度 ' + sp + '倍'}>
+                <Text style={[s.btnText, sp === ytSpeed && { color: '#fff', fontWeight: '700' }]}>{sp === 1 ? '標準' : sp + '倍'}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[s.muted, s.small]}>動画ごとに、再生が始まるときにこの速度にします。再生中に YouTube の画面で変えた速度はそのまま使えます。変更は次に開いたページから反映されます。</Text>
         </View>
 
         {data.categories.map((cat) => {
@@ -233,6 +245,8 @@ const s = StyleSheet.create({
   btnPrimary: { backgroundColor: colors.primary, borderColor: colors.primary },
   btnDanger: {},
   btnText: { color: colors.fg, fontSize: 14 },
+  speedBtn: { paddingHorizontal: 10, minWidth: 56 },
+  speedOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 },
   checkBox: { width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   checkBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },

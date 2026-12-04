@@ -8,7 +8,7 @@ import C from './src/core';
 import { loadAll, save } from './src/storage';
 import { checkFeeds } from './src/feeds';
 import WebFrame from './src/WebFrame';
-import { youtubeAppUrls, YT_TIME_JS } from './src/youtube';
+import { youtubeAppUrls, YT_TIME_JS, SPEEDS, DEFAULT_SPEED } from './src/youtube';
 import Editor from './src/Editor';
 import { colors } from './src/theme';
 
@@ -64,7 +64,7 @@ function NavBtn({ icon, label, onPress, primary, disabled, flex }) {
 
 function Main() {
   const insets = useSafeAreaInsets();
-  const [store, setStore] = useState({ data: C.emptyData(), state: null, lastViewed: {}, feedStatus: {}, autoOn: false, forceDark: true });
+  const [store, setStore] = useState({ data: C.emptyData(), state: null, lastViewed: {}, feedStatus: {}, autoOn: false, forceDark: true, ytSpeed: DEFAULT_SPEED });
   const ref = useRef(store); // タイマーなどから最新の値を読むため
   const [loaded, setLoaded] = useState(false);
   const [page, setPage] = useState(null); // { url, key } 表示中のサイト
@@ -139,6 +139,7 @@ function Main() {
         feedStatus: r.feedStatus || {},
         autoOn: !!r.autoOn,
         forceDark: r.forceDark !== false, // 既定はオン
+        ytSpeed: SPEEDS.includes(r.ytSpeed) ? r.ytSpeed : DEFAULT_SPEED,
       };
       ref.current = next;
       setStore(next);
@@ -231,7 +232,7 @@ function Main() {
       <View style={{ height: insets.top, backgroundColor: colors.navBg }} />
       <View style={st.content}>
         {page ? (
-          <WebFrame key={page.key} url={page.url} forceDark={store.forceDark} onPage={setCurPage} onOpenWindow={(u) => u && openUrl(u)} frameRef={frameRef} onData={onFrameData} />
+          <WebFrame key={page.key} url={page.url} forceDark={store.forceDark} ytSpeed={store.ytSpeed} onPage={setCurPage} onOpenWindow={(u) => u && openUrl(u)} frameRef={frameRef} onData={onFrameData} />
         ) : (
           <View style={st.start}>
             <Text style={st.startTitle}>{text.title}</Text>
@@ -334,6 +335,8 @@ function Main() {
             currentPage={curPage}
             forceDark={store.forceDark}
             onForceDark={(v) => update({ forceDark: v })}
+            ytSpeed={store.ytSpeed}
+            onYtSpeed={(v) => update({ ytSpeed: v })}
             onSave={(d) => {
               update({ data: d, state: C.normalizeState(ref.current.state, d, new Date()) });
               refreshFeeds();

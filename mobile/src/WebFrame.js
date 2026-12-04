@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { WebView } from 'react-native-webview';
 import { colors } from './theme';
+import { speedJs } from './youtube';
 
 // YouTube などが「対応していないブラウザ」扱いしないよう、Safari と同じ表記を付け足す
 const UA_SUFFIX = 'Version/18.0 Mobile/15E148 Safari/604.1';
@@ -40,8 +41,10 @@ const FORCE_DARK_JS = `
 })();
 true;`;
 
-export default function WebFrame({ url, onPage, onOpenWindow, forceDark, frameRef, onData }) {
+export default function WebFrame({ url, onPage, onOpenWindow, forceDark, ytSpeed, frameRef, onData }) {
   const ref = useRef(null);
+  // ページに組み込む処理（色の反転、YouTube の再生速度）
+  const injected = (forceDark ? FORCE_DARK_JS : '') + (ytSpeed && ytSpeed !== 1 ? speedJs(ytSpeed) : '') || undefined;
   return (
     <WebView
       ref={(r) => { ref.current = r; if (frameRef) frameRef.current = r; }}
@@ -53,14 +56,14 @@ export default function WebFrame({ url, onPage, onOpenWindow, forceDark, frameRe
       allowsBackForwardNavigationGestures // 左右のスワイプでページを戻る・進む
       pullToRefreshEnabled
       sharedCookiesEnabled
-      injectedJavaScript={forceDark ? FORCE_DARK_JS : undefined}
+      injectedJavaScript={injected}
       // ページからの返事（YouTube の再生位置など）。iOS では onMessage がないと injectedJavaScript が動かないことがあるため、常に置く
       onMessage={(e) => {
         if (!onData) return;
         try { onData(JSON.parse(e.nativeEvent.data)); } catch (err) { /* 関係のないメッセージは無視 */ }
       }}
       // 念のため、読み込み完了時にも組み込む（二重に動いても1回分だけ効く）
-      onLoadEnd={() => { if (forceDark && ref.current) ref.current.injectJavaScript(FORCE_DARK_JS); }}
+      onLoadEnd={() => { if (injected && ref.current) ref.current.injectJavaScript(injected); }}
       // 新しいウィンドウで開くリンクは、同じ画面で開く
       onOpenWindow={(e) => onOpenWindow && onOpenWindow(e.nativeEvent.targetUrl)}
       onNavigationStateChange={(nav) => onPage && onPage({ url: nav.url, title: nav.title })}

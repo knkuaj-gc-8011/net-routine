@@ -32,6 +32,38 @@ export function youtubeAppUrls(url, seconds) {
   return { app: 'youtube://www.youtube.com' + rest, web: 'https://www.youtube.com' + rest };
 }
 
+// アプリ内で見る YouTube 動画の再生速度
+export const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+export const DEFAULT_SPEED = 1.25;
+
+// YouTube のページで、動画が切り替わるたびに再生速度を合わせる。
+// 動画ごとに最初の1回だけ合わせるので、再生中に YouTube の画面で速度を変えればそちらが優先される
+export function speedJs(speed) {
+  const sp = SPEEDS.includes(speed) ? speed : 1;
+  return `
+(function () {
+  if (!/(^|\\.)youtube\\.com$/.test(location.hostname)) return;
+  window.__nrSpeed = ${sp};
+  if (window.__nrSpeedOn) return; window.__nrSpeedOn = true;
+  function apply(v, force) {
+    var src = v.currentSrc || v.src || '';
+    if (!src) return;
+    if (!force && v.__nrSrc === src) return;
+    v.__nrSrc = src;
+    if (v.playbackRate !== window.__nrSpeed) v.playbackRate = window.__nrSpeed;
+  }
+  // 読み込み直後と再生開始時（YouTube が読み込み後に 1 倍へ戻すことがあるため、再生開始時にも合わせる）
+  document.addEventListener('loadedmetadata', function (e) { if (e.target.tagName === 'VIDEO') { e.target.__nrSrc = null; apply(e.target); } }, true);
+  document.addEventListener('playing', function (e) {
+    var v = e.target;
+    if (v.tagName !== 'VIDEO' || v.__nrPlayed === v.currentSrc) return;
+    v.__nrPlayed = v.currentSrc; apply(v, true);
+  }, true);
+  setInterval(function () { document.querySelectorAll('video').forEach(function (v) { apply(v); }); }, 1000);
+})();
+true;`;
+}
+
 // 再生中の動画の位置を返し、アプリ内の再生を止める（YouTube アプリと二重に音が出ないように）
 export const YT_TIME_JS = `
 (function () {
