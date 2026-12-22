@@ -263,7 +263,7 @@ function Main() {
               <Pressable onPress={() => setMode('routine')} style={st.sheetClose}><Text style={st.sheetCloseText}>閉じる</Text></Pressable>
             </View>
             {/* 一番下の行が下部のナビや折りたたみ時のボタンに隠れて押せなくならないよう、下に余白を入れる */}
-            <ScrollView contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 36 + insets.bottom }}>
               {view.categories.map((cat) => (
                 <View key={cat.id} style={st.listCat}>
                   <Text style={st.listCatTitle}>{cat.name} <Text style={st.muted}>{cat.visited}/{cat.total}</Text></Text>
